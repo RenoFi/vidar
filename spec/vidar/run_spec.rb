@@ -58,4 +58,45 @@ RSpec.describe Vidar::Run do
       expect(status.success?).to be(true)
     end
   end
+
+  describe ".docker_compose" do
+    before do
+      allow(Vidar::Config).to receive(:get!).and_call_original
+      allow(Vidar::Config).to receive(:get!).with(:revision).and_return("abc123")
+      allow(Vidar::Config).to receive(:get!).with(:current_branch).and_return("main")
+    end
+
+    it "runs compose with the compose file" do
+      expect(described_class).to receive(:system)
+        .with("REVISION=abc123 CURRENT_BRANCH=main docker compose -f docker-compose.ci.yml build base")
+        .and_return(true)
+
+      described_class.docker_compose("build base")
+    end
+
+    it "adds extra compose files and env" do
+      expect(described_class).to receive(:system)
+        .with("REVISION=abc123 CURRENT_BRANCH=main BUILDX_BUILDER=vidar docker compose -f docker-compose.ci.yml -f /tmp/override.yml build base")
+        .and_return(true)
+
+      described_class.docker_compose("build base", extra_files: ["/tmp/override.yml"], env: {"BUILDX_BUILDER" => "vidar"})
+    end
+  end
+
+  describe ".docker_compose_build" do
+    it "builds without an override when the registry cache is off" do
+      allow(Vidar::RegistryCache).to receive(:with_override).with(["base"]).and_yield(nil, {})
+      expect(described_class).to receive(:docker_compose).with("build base", extra_files: [], env: {})
+
+      described_class.docker_compose_build("base")
+    end
+
+    it "builds with the registry cache override when it is on" do
+      allow(Vidar::RegistryCache).to receive(:with_override).with(%w[base test]).and_yield("/tmp/override.yml", {"BUILDX_BUILDER" => "vidar"})
+      expect(described_class).to receive(:docker_compose)
+        .with("build base test", extra_files: ["/tmp/override.yml"], env: {"BUILDX_BUILDER" => "vidar"})
+
+      described_class.docker_compose_build("base test")
+    end
+  end
 end

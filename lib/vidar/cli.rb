@@ -38,7 +38,7 @@ module Vidar
     desc "build_and_cache_base", "Build and caches base stage"
     def build_and_cache_base
       Log.info "Building #{Config.get!(:base_stage_name)} image"
-      Run.docker_compose "build #{Config.get!(:base_stage_name)}"
+      Run.docker_compose_build Config.get!(:base_stage_name)
 
       Log.info "Publishing #{Config.get!(:base_stage_name)} image"
       Run.docker "push #{Config.get!(:image)}:#{Config.get!(:base_stage_name)}-#{Config.get!(:current_branch)}"
@@ -49,13 +49,13 @@ module Vidar
     def build
       if options[:target]
         Log.info "Building #{options[:target]} image"
-        Run.docker_compose "build #{options[:target]}"
+        Run.docker_compose_build options[:target]
       else
         Log.info "Building #{Config.get!(:base_stage_name)} image"
-        Run.docker_compose "build #{Config.get!(:base_stage_name)}"
+        Run.docker_compose_build Config.get!(:base_stage_name)
 
         Log.info "Building #{Config.get!(:release_stage_name)} image"
-        Run.docker_compose "build #{Config.get!(:release_stage_name)}"
+        Run.docker_compose_build Config.get!(:release_stage_name)
       end
     end
 
@@ -156,7 +156,7 @@ module Vidar
       Log.info "Build and release #{Config.get!(:image)}:#{Config.get!(:revision)}"
       pull
       Log.info "Building #{Config.get!(:release_stage_name)} image"
-      Run.docker_compose "build #{Config.get!(:release_stage_name)}"
+      Run.docker_compose_build Config.get!(:release_stage_name)
       publish
     end
 

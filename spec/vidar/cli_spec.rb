@@ -23,4 +23,19 @@ RSpec.describe Vidar::CLI do
       expect { Vidar::CLI.start(["monitor_deploy_status", "--max_tries=1"]) }.not_to raise_error
     end
   end
+
+  describe "build" do
+    it "builds the base and release services" do
+      expect(Vidar::Run).to receive(:docker_compose_build).with("base").ordered
+      expect(Vidar::Run).to receive(:docker_compose_build).with("release").ordered
+
+      expect { Vidar::CLI.start(["build"]) }.to output(/Building release image/).to_stdout
+    end
+
+    it "builds the given target" do
+      expect(Vidar::Run).to receive(:docker_compose_build).with("test")
+
+      expect { Vidar::CLI.start(["build", "--target", "test"]) }.to output(/Building test image/).to_stdout
+    end
+  end
 end

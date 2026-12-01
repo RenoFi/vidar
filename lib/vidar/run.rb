@@ -5,9 +5,20 @@ module Vidar
         system("docker #{command}") || exit(1)
       end
 
-      def docker_compose(command)
+      def docker_compose(command, extra_files: [], env: {})
         args = %w[revision current_branch].map { |arg| "#{arg.upcase}=#{Config.get!(arg.to_sym)}" }
-        system("#{args.join(" ")} #{Config.get!(:compose_cmd)} -f #{Config.get!(:compose_file)} #{command}") || exit(1)
+        args += env.map { |key, value| "#{key}=#{value}" }
+        files = [Config.get!(:compose_file), *extra_files].map { |file| "-f #{file}" }
+        system("#{args.join(" ")} #{Config.get!(:compose_cmd)} #{files.join(" ")} #{command}") || exit(1)
+      end
+
+      # Builds the given compose services, adding the BuildKit registry cache
+      # when it is enabled (see RegistryCache).
+      def docker_compose_build(*services)
+        services = services.flatten.flat_map { |service| service.to_s.split }
+        RegistryCache.with_override(services) do |override_file, env|
+          docker_compose("build #{services.join(" ")}", extra_files: Array(override_file), env:)
+        end
       end
 
       def kubectl(command, namespace: Config.get!(:namespace))
