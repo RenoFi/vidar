@@ -90,7 +90,24 @@ compose_file: docker-compose.ci.yml
 default_branch: dev
 # console_command, optional, default value: bin/console
 console_command: rake console
+# BuildKit registry cache (mode=max) for every service vidar builds, optional, default value: false
+# The VIDAR_REGISTRY_CACHE env var (true/false) overrides this value.
+registry_cache: true
+# buildx builder used when registry_cache is on, optional.
+# By default vidar keeps the current builder if it can export a cache and otherwise creates a docker-container builder named `vidar`.
+registry_cache_builder: vidar
 ```
+
+### Registry cache
+
+The inline cache (`BUILDKIT_INLINE_CACHE=1` with `cache_from`) only stores the layers of the image that is built, so a stage used only through `COPY --from` (a dependency install stage, for example) is rebuilt in every CI run. With `registry_cache: true` in `vidar.yml` (or `VIDAR_REGISTRY_CACHE=true` in the pipeline), every `docker compose build` that vidar runs (`vidar build`, `vidar build_and_cache_base`, `vidar release`) also imports and exports a BuildKit registry cache with `mode=max`, which keeps every stage:
+
+* `cache_from`: `<image>:buildcache-<service>-<current branch>` and `<image>:buildcache-<service>-<default branch>`
+* `cache_to`: `<image>:buildcache-<service>-<current branch>` (`mode=max`, `ignore-error=true`, so a failed cache upload doesn't fail the build)
+
+vidar adds these through a generated compose override file, so `docker-compose.ci.yml` needs no changes and the `cache_from` entries and image tags it defines are kept. Image tags and pushes are unchanged; the cache tags are separate.
+
+Exporting a cache needs a builder that supports it: a `docker-container` buildx builder, or the default `docker` driver with the containerd image store. When the current builder can't export a cache, vidar creates a `docker-container` builder named `vidar` (it needs the `docker buildx` plugin) and builds with it. Images are still loaded into the local docker image store, so `vidar exec`, `vidar cache` and `vidar publish` work as before. If no builder can be set up, vidar logs an error and builds without the registry cache.
 
 ## Usage
 
