@@ -90,6 +90,16 @@ RSpec.describe Vidar::RegistryCache do
       expect(override["services"]["release"]["build"].keys).to eq(%w[cache_from cache_to])
     end
 
+    context "when the default branch name has characters a tag can't hold" do
+      before { allow(Vidar::Config).to receive(:get!).with(:default_branch).and_return("release/1") }
+
+      it "normalizes it the same way as the current branch" do
+        expect(override["services"]["base"]["build"]["cache_from"]).to include(
+          "type=registry,ref=registry.example.com/app:buildcache-base-release-1"
+        )
+      end
+    end
+
     context "when building the default branch" do
       before { allow(Vidar::Config).to receive(:get!).with(:current_branch).and_return("main") }
 
@@ -168,6 +178,13 @@ RSpec.describe Vidar::RegistryCache do
       it "checks the image store on the builder's own Docker endpoint" do
         stub_capture("docker", "buildx", "inspect", "ci-builder", stdout: "Name:   ci-builder\nDriver: docker\n\nNodes:\nName:     ci-builder\nEndpoint: other-context\n")
         stub_capture("docker", "--context", "other-context", "info", "--format", "{{json .DriverStatus}}", stdout: '[["driver-type","io.containerd.snapshotter.v1"]]')
+
+        expect(described_class.builder_env).to eq("BUILDX_BUILDER" => "ci-builder")
+      end
+
+      it "checks a daemon URL endpoint with --host" do
+        stub_capture("docker", "buildx", "inspect", "ci-builder", stdout: "Name:   ci-builder\nDriver: docker\n\nNodes:\nName:     ci-builder\nEndpoint: tcp://docker:2375\n")
+        stub_capture("docker", "--host", "tcp://docker:2375", "info", "--format", "{{json .DriverStatus}}", stdout: '[["driver-type","io.containerd.snapshotter.v1"]]')
 
         expect(described_class.builder_env).to eq("BUILDX_BUILDER" => "ci-builder")
       end

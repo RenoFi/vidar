@@ -63,7 +63,7 @@ module Vidar
       # @return [String] compose override YAML adding cache_from/cache_to to each service
       def override_yaml(services)
         current_branch = Config.get!(:current_branch)
-        branches = [current_branch, Config.get!(:default_branch)].uniq
+        branches = [current_branch, tag_safe(Config.get!(:default_branch))].uniq
 
         definitions = services.to_h do |service|
           build = {
@@ -113,6 +113,12 @@ module Vidar
 
       private
 
+      # Normalizes a branch name the same way Config does for current_branch,
+      # so a default branch such as `release/1` maps to a valid tag.
+      def tag_safe(branch)
+        branch.to_s.gsub(/[^a-zA-Z0-9_]+/, "-").delete_prefix("-").delete_suffix("-")
+      end
+
       def truthy?(value)
         TRUTHY.include?(value.to_s.strip.downcase)
       end
@@ -135,7 +141,15 @@ module Vidar
       # The docker driver can only export a cache with the containerd image
       # store, which is a setting of the Docker endpoint the builder runs on.
       def containerd_image_store?(endpoint)
-        context = endpoint.nil? ? [] : ["--context", endpoint]
+        # Endpoint is a Docker context name, or a daemon URL such as
+        # tcp://docker:2375 when the builder was created from DOCKER_HOST.
+        context = if endpoint.nil?
+          []
+        elsif endpoint.include?("://")
+          ["--host", endpoint]
+        else
+          ["--context", endpoint]
+        end
         stdout, _stderr, status = Open3.capture3("docker", *context, "info", "--format", "{{json .DriverStatus}}")
         status.success? && stdout.include?(CONTAINERD_SNAPSHOTTER)
       end
