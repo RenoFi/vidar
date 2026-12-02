@@ -7,9 +7,8 @@ module Vidar
 
       def docker_compose(command, extra_files: [], env: {})
         args = %w[revision current_branch].map { |arg| "#{arg.upcase}=#{Config.get!(arg.to_sym)}" }
-        args += env.map { |key, value| "#{key}=#{value}" }
-        files = [Config.get!(:compose_file), *extra_files].map { |file| "-f #{file}" }
-        system("#{args.join(" ")} #{Config.get!(:compose_cmd)} #{files.join(" ")} #{command}") || exit(1)
+        files = [Config.get!(:compose_file), *extra_files].map { |file| "-f #{Shellwords.escape(file)}" }
+        system(env.to_h { |key, value| [key.to_s, value.to_s] }, "#{args.join(" ")} #{Config.get!(:compose_cmd)} #{files.join(" ")} #{command}") || exit(1)
       end
 
       # Builds the given compose services, adding the BuildKit registry cache

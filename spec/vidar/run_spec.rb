@@ -68,7 +68,7 @@ RSpec.describe Vidar::Run do
 
     it "runs compose with the compose file" do
       expect(described_class).to receive(:system)
-        .with("REVISION=abc123 CURRENT_BRANCH=main docker compose -f docker-compose.ci.yml build base")
+        .with({}, "REVISION=abc123 CURRENT_BRANCH=main docker compose -f docker-compose.ci.yml build base")
         .and_return(true)
 
       described_class.docker_compose("build base")
@@ -76,10 +76,18 @@ RSpec.describe Vidar::Run do
 
     it "adds extra compose files and env" do
       expect(described_class).to receive(:system)
-        .with("REVISION=abc123 CURRENT_BRANCH=main BUILDX_BUILDER=vidar docker compose -f docker-compose.ci.yml -f /tmp/override.yml build base")
+        .with({"BUILDX_BUILDER" => "vidar"}, "REVISION=abc123 CURRENT_BRANCH=main docker compose -f docker-compose.ci.yml -f /tmp/override.yml build base")
         .and_return(true)
 
       described_class.docker_compose("build base", extra_files: ["/tmp/override.yml"], env: {"BUILDX_BUILDER" => "vidar"})
+    end
+
+    it "shell-escapes extra compose file paths" do
+      expect(described_class).to receive(:system)
+        .with({}, "REVISION=abc123 CURRENT_BRANCH=main docker compose -f docker-compose.ci.yml -f /tmp/a\\;b.yml build base")
+        .and_return(true)
+
+      described_class.docker_compose("build base", extra_files: ["/tmp/a;b.yml"])
     end
   end
 

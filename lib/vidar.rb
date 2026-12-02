@@ -1,5 +1,7 @@
+require "digest"
 require "json"
 require "open3"
+require "shellwords"
 require "tempfile"
 require "uri"
 require "yaml"

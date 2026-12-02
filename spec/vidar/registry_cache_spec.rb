@@ -55,9 +55,17 @@ RSpec.describe Vidar::RegistryCache do
       expect(ref.split(":").last.length).to eq(128)
     end
 
-    it "does not end a truncated tag with a separator" do
-      branch = "#{"b" * 109}-tail"
-      expect(described_class.ref("release", branch)).to end_with("b" * 109)
+    it "keeps long branch names that share a prefix apart" do
+      one = described_class.ref("release", "#{"a" * 109}-one")
+      two = described_class.ref("release", "#{"a" * 109}-two")
+
+      expect(one).not_to eq(two)
+      expect([one, two].map { |ref| ref.split(":").last.length }).to all(be <= 128)
+    end
+
+    it "leaves tags within the limit unchanged" do
+      branch = "b" * (128 - "buildcache-release-".length)
+      expect(described_class.ref("release", branch)).to end_with(":buildcache-release-#{branch}")
     end
   end
 
@@ -109,7 +117,7 @@ RSpec.describe Vidar::RegistryCache do
     context "when the current builder uses the docker driver with the containerd image store" do
       before do
         stub_capture("docker buildx inspect", stdout: "Name:   default\nDriver: docker\n")
-        stub_capture("docker info --format '{{json .DriverStatus}}'", stdout: '[["driver-type","io.containerd.snapshotter.v1"]]')
+        stub_capture("docker", "info", "--format", "{{json .DriverStatus}}", stdout: '[["driver-type","io.containerd.snapshotter.v1"]]')
       end
 
       it "keeps the current builder" do
@@ -120,11 +128,11 @@ RSpec.describe Vidar::RegistryCache do
     context "when the current builder uses the docker driver with the classic image store" do
       before do
         stub_capture("docker buildx inspect", stdout: "Name:   default\nDriver: docker\n")
-        stub_capture("docker info --format '{{json .DriverStatus}}'", stdout: '[["Backing Filesystem","extfs"]]')
+        stub_capture("docker", "info", "--format", "{{json .DriverStatus}}", stdout: '[["Backing Filesystem","extfs"]]')
       end
 
       it "reuses an existing vidar builder" do
-        stub_capture("docker", "buildx", "inspect", "vidar")
+        stub_capture("docker", "buildx", "inspect", "vidar", stdout: "Name:   vidar\nDriver: docker-container\n")
         expect(Open3).not_to receive(:capture3).with("docker", "buildx", "create", any_args)
 
         expect(described_class.builder_env).to eq("BUILDX_BUILDER" => "vidar")
@@ -151,10 +159,24 @@ RSpec.describe Vidar::RegistryCache do
       before { allow(Vidar::Config).to receive(:get).with(:registry_cache_builder).and_return("ci-builder") }
 
       it "uses that builder without inspecting the current one" do
-        stub_capture("docker", "buildx", "inspect", "ci-builder")
+        stub_capture("docker", "buildx", "inspect", "ci-builder", stdout: "Name:   ci-builder\nDriver: docker-container\n")
         expect(Open3).not_to receive(:capture3).with("docker buildx inspect")
 
         expect(described_class.builder_env).to eq("BUILDX_BUILDER" => "ci-builder")
+      end
+
+      it "checks the image store on the builder's own Docker endpoint" do
+        stub_capture("docker", "buildx", "inspect", "ci-builder", stdout: "Name:   ci-builder\nDriver: docker\n\nNodes:\nName:     ci-builder\nEndpoint: other-context\n")
+        stub_capture("docker", "--context", "other-context", "info", "--format", "{{json .DriverStatus}}", stdout: '[["driver-type","io.containerd.snapshotter.v1"]]')
+
+        expect(described_class.builder_env).to eq("BUILDX_BUILDER" => "ci-builder")
+      end
+
+      it "falls back when that builder cannot export a cache" do
+        stub_capture("docker", "buildx", "inspect", "ci-builder", stdout: "Name:   ci-builder\nDriver: docker\n\nNodes:\nName:     ci-builder\nEndpoint: default\n")
+        stub_capture("docker", "--context", "default", "info", "--format", "{{json .DriverStatus}}", stdout: '[["Backing Filesystem","extfs"]]')
+
+        expect { expect(described_class.builder_env).to be_nil }.to output(/cannot export a cache/).to_stdout
       end
     end
   end

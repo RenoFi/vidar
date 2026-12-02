@@ -24,6 +24,7 @@ module Vidar
     TAG_PREFIX = "buildcache".freeze
     DEFAULT_BUILDER_NAME = "vidar".freeze
     MAX_TAG_LENGTH = 128
+    DIGEST_LENGTH = 12
     CONTAINERD_SNAPSHOTTER = "io.containerd.snapshotter.v1".freeze
     TRUTHY = %w[1 true yes on].freeze
     # Options appended to every exported cache. `ignore-error` keeps a failed
@@ -45,9 +46,16 @@ module Vidar
 
       # @param service [String] compose service name
       # @param branch [String] sanitized branch name
+      # Tags longer than docker's limit are cut short and end with a digest of
+      # the full tag, so two long branch names never share a cache.
+      #
       # @return [String] registry reference of the cache for the service and branch
       def ref(service, branch)
-        tag = "#{TAG_PREFIX}-#{service}-#{branch}"[0, MAX_TAG_LENGTH].sub(/[.-]+\z/, "")
+        tag = "#{TAG_PREFIX}-#{service}-#{branch}"
+        if tag.length > MAX_TAG_LENGTH
+          digest = Digest::SHA256.hexdigest(tag)[0, DIGEST_LENGTH]
+          tag = "#{tag[0, MAX_TAG_LENGTH - DIGEST_LENGTH - 1]}-#{digest}"
+        end
         "#{Config.get!(:image)}:#{tag}"
       end
 
@@ -111,23 +119,35 @@ module Vidar
 
       def current_builder_exports_cache?
         stdout, _stderr, status = Open3.capture3("docker buildx inspect")
-        return false unless status.success?
+        status.success? && exports_cache?(stdout)
+      end
 
-        driver = stdout[/^Driver:\s*(\S+)/, 1]
+      # @param inspect_output [String] output of `docker buildx inspect`
+      # @return [Boolean] true if the builder can export a registry cache
+      def exports_cache?(inspect_output)
+        driver = inspect_output[/^Driver:\s*(\S+)/, 1]
         return false if driver.nil?
         return true unless driver == "docker"
 
-        containerd_image_store?
+        containerd_image_store?(inspect_output[/^Endpoint:\s*(\S+)/, 1])
       end
 
-      def containerd_image_store?
-        stdout, _stderr, status = Open3.capture3("docker info --format '{{json .DriverStatus}}'")
+      # The docker driver can only export a cache with the containerd image
+      # store, which is a setting of the Docker endpoint the builder runs on.
+      def containerd_image_store?(endpoint)
+        context = endpoint.nil? ? [] : ["--context", endpoint]
+        stdout, _stderr, status = Open3.capture3("docker", *context, "info", "--format", "{{json .DriverStatus}}")
         status.success? && stdout.include?(CONTAINERD_SNAPSHOTTER)
       end
 
       def ensure_builder(name)
-        _stdout, _stderr, status = Open3.capture3("docker", "buildx", "inspect", name)
-        unless status.success?
+        stdout, _stderr, status = Open3.capture3("docker", "buildx", "inspect", name)
+        if status.success?
+          unless exports_cache?(stdout)
+            Log.error "Registry cache: buildx builder #{name} cannot export a cache"
+            return nil
+          end
+        else
           Log.info "Creating docker-container buildx builder #{name}"
           _stdout, stderr, status = Open3.capture3("docker", "buildx", "create", "--name", name, "--driver", "docker-container", "--bootstrap")
           unless status.success?
