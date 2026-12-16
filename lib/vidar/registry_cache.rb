@@ -7,9 +7,9 @@ module Vidar
   # builds also imports and exports a registry cache with `mode=max`, which
   # stores every stage:
   #
-  #   cache_from: <image>:buildcache-<service>-<current branch>
-  #               <image>:buildcache-<service>-<default branch>
-  #   cache_to:   <image>:buildcache-<service>-<current branch> (mode=max)
+  #   cache_from: <image>:buildcache-<service>.<current branch>
+  #               <image>:buildcache-<service>.<default branch>
+  #   cache_to:   <image>:buildcache-<service>.<current branch> (mode=max)
   #
   # The cache entries are added through a generated compose override file, so
   # the service's own `cache_from` entries (and its image tags) are kept.
@@ -44,14 +44,18 @@ module Vidar
         truthy?(Config.get(:registry_cache))
       end
 
-      # @param service [String] compose service name
-      # @param branch [String] sanitized branch name
+      # The branch comes after the last `.` in the tag. A normalized branch name
+      # never has a `.`, so two service and branch pairs never share a tag, as
+      # `base` + `release-main` and `base-release` + `main` would with a `-`.
+      #
       # Tags longer than docker's limit are cut short and end with a digest of
       # the full tag, so two long branch names never share a cache.
       #
+      # @param service [String] compose service name
+      # @param branch [String] branch name
       # @return [String] registry reference of the cache for the service and branch
       def ref(service, branch)
-        tag = "#{TAG_PREFIX}-#{service}-#{branch}"
+        tag = "#{TAG_PREFIX}-#{service}.#{tag_safe(branch)}"
         if tag.length > MAX_TAG_LENGTH
           digest = Digest::SHA256.hexdigest(tag)[0, DIGEST_LENGTH]
           tag = "#{tag[0, MAX_TAG_LENGTH - DIGEST_LENGTH - 1]}-#{digest}"
@@ -63,7 +67,7 @@ module Vidar
       # @return [String] compose override YAML adding cache_from/cache_to to each service
       def override_yaml(services)
         current_branch = Config.get!(:current_branch)
-        branches = [current_branch, tag_safe(Config.get!(:default_branch))].uniq
+        branches = [current_branch, Config.get!(:default_branch)].map { |branch| tag_safe(branch) }.uniq
 
         definitions = services.to_h do |service|
           build = {

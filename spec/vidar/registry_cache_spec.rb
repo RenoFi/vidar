@@ -47,7 +47,15 @@ RSpec.describe Vidar::RegistryCache do
 
   describe ".ref" do
     it "builds a per-service, per-branch cache tag on the vidar image" do
-      expect(described_class.ref("base", "main")).to eq("registry.example.com/app:buildcache-base-main")
+      expect(described_class.ref("base", "main")).to eq("registry.example.com/app:buildcache-base.main")
+    end
+
+    it "keeps service and branch pairs that join to the same text apart" do
+      expect(described_class.ref("base", "release-main")).not_to eq(described_class.ref("base-release", "main"))
+    end
+
+    it "normalizes the branch, so a dot in it can't be read as the separator" do
+      expect(described_class.ref("base", "x.main")).not_to eq(described_class.ref("base.x", "main"))
     end
 
     it "keeps the tag within docker's 128 character limit" do
@@ -64,8 +72,8 @@ RSpec.describe Vidar::RegistryCache do
     end
 
     it "leaves tags within the limit unchanged" do
-      branch = "b" * (128 - "buildcache-release-".length)
-      expect(described_class.ref("release", branch)).to end_with(":buildcache-release-#{branch}")
+      branch = "b" * (128 - "buildcache-release.".length)
+      expect(described_class.ref("release", branch)).to end_with(":buildcache-release.#{branch}")
     end
   end
 
@@ -75,11 +83,11 @@ RSpec.describe Vidar::RegistryCache do
     it "imports the current and default branch caches and exports the current branch cache with mode=max" do
       expect(override["services"]["base"]["build"]).to eq(
         "cache_from" => [
-          "type=registry,ref=registry.example.com/app:buildcache-base-feature-x",
-          "type=registry,ref=registry.example.com/app:buildcache-base-main"
+          "type=registry,ref=registry.example.com/app:buildcache-base.feature-x",
+          "type=registry,ref=registry.example.com/app:buildcache-base.main"
         ],
         "cache_to" => [
-          "type=registry,ref=registry.example.com/app:buildcache-base-feature-x,mode=max,oci-mediatypes=true,image-manifest=true,ignore-error=true"
+          "type=registry,ref=registry.example.com/app:buildcache-base.feature-x,mode=max,oci-mediatypes=true,image-manifest=true,ignore-error=true"
         ]
       )
       expect(override["services"].keys).to eq(%w[base release])
@@ -95,7 +103,7 @@ RSpec.describe Vidar::RegistryCache do
 
       it "normalizes it the same way as the current branch" do
         expect(override["services"]["base"]["build"]["cache_from"]).to include(
-          "type=registry,ref=registry.example.com/app:buildcache-base-release-1"
+          "type=registry,ref=registry.example.com/app:buildcache-base.release-1"
         )
       end
     end
@@ -105,7 +113,7 @@ RSpec.describe Vidar::RegistryCache do
 
       it "imports the default branch cache once" do
         expect(override["services"]["base"]["build"]["cache_from"]).to eq(
-          ["type=registry,ref=registry.example.com/app:buildcache-base-main"]
+          ["type=registry,ref=registry.example.com/app:buildcache-base.main"]
         )
       end
     end
@@ -217,7 +225,7 @@ RSpec.describe Vidar::RegistryCache do
             contents = YAML.safe_load_file(override_file)
             expect(env).to eq("BUILDX_BUILDER" => "vidar")
           end
-        }.to output(/buildcache-base-feature-x/).to_stdout
+        }.to output(/buildcache-base\.feature-x/).to_stdout
 
         expect(contents["services"]["base"]["build"]["cache_to"].first).to include("mode=max")
         expect(File.exist?(path)).to be(false)

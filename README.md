@@ -102,8 +102,8 @@ registry_cache_builder: vidar
 
 The inline cache (`BUILDKIT_INLINE_CACHE=1` with `cache_from`) only stores the layers of the image that is built, so a stage used only through `COPY --from` (a dependency install stage, for example) is rebuilt in every CI run. With `registry_cache: true` in `vidar.yml` (or `VIDAR_REGISTRY_CACHE=true` in the pipeline), every `docker compose build` that vidar runs (`vidar build`, `vidar build_and_cache_base`, `vidar release`) also imports and exports a BuildKit registry cache with `mode=max`, which keeps every stage:
 
-* `cache_from`: `<image>:buildcache-<service>-<current branch>` and `<image>:buildcache-<service>-<default branch>`
-* `cache_to`: `<image>:buildcache-<service>-<current branch>` (`mode=max`, `ignore-error=true`, so a failed cache upload doesn't fail the build)
+* `cache_from`: `<image>:buildcache-<service>.<current branch>` and `<image>:buildcache-<service>.<default branch>`
+* `cache_to`: `<image>:buildcache-<service>.<current branch>` (`mode=max`, `ignore-error=true`, so a failed cache upload doesn't fail the build)
 
 vidar adds these through a generated compose override file, so `docker-compose.ci.yml` needs no changes and the `cache_from` entries and image tags it defines are kept. Image tags and pushes are unchanged; the cache tags are separate.
 
