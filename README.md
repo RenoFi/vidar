@@ -61,8 +61,6 @@ image: [docker-registry-url]
 namespace: borrower
 # github name used to build deployment notification content
 github: RenoFi/vidar
-# The key to use for creating honeycomb markers, defaults to HONEYCOMB_API_KEY env var
-honeycomb_api_key: secret
 # deployments config per kubectl context, required for `monitor_deploy_status` command
 deployments:
   gke_project_us-east4_staging:
@@ -80,7 +78,8 @@ deployments:
     sentry_webhook_url: https://sentry.io/api/hooks/release/builtin/123/asdf/
     # Slack webhook url used to send deploy notifications, optional
     slack_webhook_url: https://hooks.slack.com/services/ASCKNZ0vug2R3Ydo/ASCKNZ0vug2R3Ydo/ASCKNZ0vug2R3Ydo
-    # Name of the Honeycomb dataset to create a deployment marker in
+    # Honeycomb environment to create a deployment marker in. The API key is read from the
+    # HONEYCOMB_API_KEY_<NAME> env var, here HONEYCOMB_API_KEY_STAGING. No marker is created without it.
     honeycomb_dataset: staging
     # https_proxy address used to connect private k8s control plane endpoint
     https_proxy: localhost:8888
