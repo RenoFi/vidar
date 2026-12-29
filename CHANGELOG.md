@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## Unreleased
+
+- Remove the legacy Honeycomb marker and the `honeycomb_api_key` setting (`HONEYCOMB_API_KEY`). Markers are created only with the environment's key, `HONEYCOMB_API_KEY_<ENV>`
+
 ## 1.17.3 - 2026-07-02
 
 - Sanitize all characters invalid in docker image tags in `current_branch`: any run of characters outside `[a-zA-Z0-9_]` (previously only `/`) is replaced with a single `-`, and leading/trailing dashes are stripped
