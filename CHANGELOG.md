@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## Unreleased
+## 1.18.0 - 2026-12-29
 
 - Remove the legacy Honeycomb marker and the `honeycomb_api_key` setting (`HONEYCOMB_API_KEY`). Markers are created only with the environment's key, `HONEYCOMB_API_KEY_<ENV>`
 
